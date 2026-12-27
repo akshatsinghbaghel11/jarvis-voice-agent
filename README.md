@@ -3,12 +3,12 @@
 A Gemini-powered desktop assistant that listens for a **wake word** (always-listening local speech detection) with a **typed terminal fallback**, and performs tasks across Windows using direct tools, PowerShell, and screen vision + mouse/keyboard control.
 
 ## Features
-- **Wake word + typed fallback** — Say `"Hey Jarvis, open Chrome"` (or just `"Hey Jarvis"` then speak), or type commands directly in the terminal at any time.
-- **Fast local voice pipeline** — `sounddevice` + `faster-whisper` (`base.en`, greedy decoding without redundant VAD) with quiet-mic normalization and tighter silence detection (`0.55s` wake / `0.7s` command).
-- **Instant local fast-path** (`fast_path.py`) — Common commands (*time, date, mute, volume, media, open single apps/sites*) run in **~50 ms** with zero API calls.
-- **Instant voice replies** — Uses offline Windows SAPI5 (`pyttsx3`) by default (~0.1s start); switch `TTS_ENGINE=edge` in `.env` for neural `edge-tts` voices.
+- **Turbo Real-Time Voice (`live_agent.py`, default)** — Streams 16 kHz mic audio straight into **Gemini Live 1** (`v1beta` Live Interactions WebSocket) and plays 24 kHz native voice audio directly back with **instant barge-in** (no separate STT or TTS round-trips!).
+- **Automatic Classic Fallback (GPU-accelerated)** — Automatically switches to local **`faster-whisper` on NVIDIA CUDA (`int8_float16`)** with CPU fallback + wake word (`"Hey Jarvis"`) + offline SAPI5 TTS if Live mode is disabled or hits daily free-tier limits.
+- **Instant local fast-path** (`fast_path.py`) — Common typed commands (*time, date, mute, volume, media, open single apps/sites*) run in **~3 ms** with zero API calls.
+- **Echo guard for laptop speakers** — Prevents speakers from self-interrupting Jarvis while still allowing loud barge-in (set `LIVE_ECHO_GUARD=false` in `.env` when using headphones).
 - **Fast JPEG vision + normalized `0–1000` coordinates** — Screenshots encode as compressed JPEGs for faster upload, and GUI clicks map `0..1000` normalized coordinates accurately onto any display resolution.
-- **Gemini model fallback** — Uses `gemini-3.8-flash` by default (with compact 8-turn context) and fast failover to `gemini-3.5-flash` and `gemini-3.5-flash-lite` on temporary `503`/`429` high-demand errors.
+- **Gemini model fallback** — Classic mode uses `gemini-3.8-flash` by default (compact 8-turn context) with fast failover to `gemini-3.5-flash` and `gemini-3.5-flash-lite` on temporary `503`/`429` errors.
 - **Full computer control** (24 Gemini function-calling tools + multimodal vision):
   - Open apps (`chrome`, `vscode`, `notepad`, `spotify`, `settings`, etc.) & websites
   - Volume & media playback control, clipboard, system stats (CPU/RAM/battery/disk)
@@ -22,7 +22,11 @@ A Gemini-powered desktop assistant that listens for a **wake word** (always-list
 
 ## Architecture
 ```text
-Mic (Wake Word) → faster-whisper (local) → Gemini Agent + 24 Windows Tools → edge-tts / SAPI5 (Reply)
+TURBO LIVE (default):
+  Mic (16 kHz PCM) ⇄ Gemini Live 1 (v1beta WS) + 24 Windows Tools ⇄ Speakers (24 kHz PCM)
+
+CLASSIC FALLBACK (--classic):
+  Mic (Wake Word) → faster-whisper (CUDA/CPU) → fast_path (~3ms) / Gemini → SAPI5 / edge-tts
 ```
 
 ## Setup (Windows)
@@ -57,11 +61,12 @@ Mic (Wake Word) → faster-whisper (local) → Gemini Agent + 24 Windows Tools �
    Update `VAD_ENERGY_THRESHOLD` in `.env` with the suggested value.
 
 ## Running
-- **Voice (wake word) + typed fallback:**
+- **Turbo real-time voice mode (default):**
   ```powershell
   python main.py
   ```
-  (Or double-click `run.bat`.)
+  (Or double-click `run.bat`. Use `--live` to force Live mode.)
+- **Classic wake-word mode (GPU Whisper + local fast-path):** `python main.py --classic`
 - **Text-only mode:** `python main.py --text`
 - **Voice-only / background mode:** `python main.py --no-stdin`
 - **Without spoken replies:** `python main.py --no-tts`

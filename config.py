@@ -58,8 +58,15 @@ class Settings:
         ]
     )
 
-    # Local speech-to-text (faster-whisper)
+    # Mode: "live" (real-time Gemini Live 1 WebSocket voice) or "classic" (GPU Whisper + Gemini + TTS)
+    voice_mode: str = field(default_factory=lambda: os.getenv("VOICE_MODE", "live").strip().lower())
+    live_model: str = field(default_factory=lambda: os.getenv("LIVE_MODEL", "gemini-live-1").strip())
+    live_voice: str = field(default_factory=lambda: os.getenv("LIVE_VOICE", "Fola").strip())
+    live_echo_guard: bool = field(default_factory=lambda: _get_bool("LIVE_ECHO_GUARD", True))
+
+    # Local speech-to-text (faster-whisper, used in classic mode)
     stt_model: str = field(default_factory=lambda: os.getenv("STT_MODEL", "base.en").strip())
+    stt_device: str = field(default_factory=lambda: os.getenv("STT_DEVICE", "auto").strip().lower())
     stt_language: str = field(default_factory=lambda: os.getenv("STT_LANGUAGE", "en").strip())
 
     # Text-to-speech: "sapi" (instant offline Windows voice) or "edge" (neural voice, slightly slower)

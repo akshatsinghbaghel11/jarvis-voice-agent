@@ -54,6 +54,12 @@ class VoiceIO:
         self._tts_lock = threading.Lock()
         self._pygame_ready = False
 
+    def speak_async(self, text: str) -> None:
+        """Speak in a daemon thread so listening can resume immediately."""
+        if not self.enable_tts or not text or not text.strip():
+            return
+        threading.Thread(target=self.speak, args=(text,), daemon=True).start()
+
     # ------------------------------------------------------------------
     # Speech-to-Text (faster-whisper)
     # ------------------------------------------------------------------
@@ -61,8 +67,32 @@ class VoiceIO:
     def _ensure_whisper(self):
         if self._whisper_model is None:
             from faster_whisper import WhisperModel
+            import ctranslate2
 
-            print(f"[Voice] Loading local Whisper model '{settings.stt_model}' (first run downloads it)...")
+            pref = settings.stt_device
+            use_cuda = False
+            if pref == "cuda":
+                use_cuda = True
+            elif pref == "auto":
+                try:
+                    use_cuda = ctranslate2.get_cuda_device_count() > 0
+                except Exception:
+                    use_cuda = False
+
+            if use_cuda:
+                try:
+                    print(f"[Voice] Loading Whisper '{settings.stt_model}' on CUDA GPU...")
+                    self._whisper_model = WhisperModel(
+                        settings.stt_model,
+                        device="cuda",
+                        compute_type="int8_float16",
+                    )
+                    print("[Voice] Whisper CUDA ready.")
+                    return self._whisper_model
+                except Exception as e:
+                    print(f"[Voice] CUDA load failed ({e}); falling back to CPU.")
+
+            print(f"[Voice] Loading local Whisper model '{settings.stt_model}' on CPU...")
             self._whisper_model = WhisperModel(
                 settings.stt_model,
                 device="cpu",
