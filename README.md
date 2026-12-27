@@ -4,9 +4,11 @@ A Gemini-powered desktop assistant that listens for a **wake word** (always-list
 
 ## Features
 - **Wake word + typed fallback** — Say `"Hey Jarvis, open Chrome"` (or just `"Hey Jarvis"` then speak), or type commands directly in the terminal at any time.
-- **Local wake detection & STT** — Uses `sounddevice` + `faster-whisper` (`base.en`) offline while idle, with automatic quiet-mic normalization and wake-word prompting so you don't burn API calls listening to silence.
-- **Natural voice replies** — Uses `edge-tts` with automatic fallback to Windows built-in SAPI5 (`pyttsx3`).
-- **Gemini model fallback** — Uses `gemini-3.8-flash` by default with fast failover to `gemini-3.5-flash` and `gemini-3.5-flash-lite` on temporary `503`/`429` high-demand errors.
+- **Fast local voice pipeline** — `sounddevice` + `faster-whisper` (`base.en`, greedy decoding without redundant VAD) with quiet-mic normalization and tighter silence detection (`0.55s` wake / `0.7s` command).
+- **Instant local fast-path** (`fast_path.py`) — Common commands (*time, date, mute, volume, media, open single apps/sites*) run in **~50 ms** with zero API calls.
+- **Instant voice replies** — Uses offline Windows SAPI5 (`pyttsx3`) by default (~0.1s start); switch `TTS_ENGINE=edge` in `.env` for neural `edge-tts` voices.
+- **Fast JPEG vision + normalized `0–1000` coordinates** — Screenshots encode as compressed JPEGs for faster upload, and GUI clicks map `0..1000` normalized coordinates accurately onto any display resolution.
+- **Gemini model fallback** — Uses `gemini-3.8-flash` by default (with compact 8-turn context) and fast failover to `gemini-3.5-flash` and `gemini-3.5-flash-lite` on temporary `503`/`429` high-demand errors.
 - **Full computer control** (24 Gemini function-calling tools + multimodal vision):
   - Open apps (`chrome`, `vscode`, `notepad`, `spotify`, `settings`, etc.) & websites
   - Volume & media playback control, clipboard, system stats (CPU/RAM/battery/disk)

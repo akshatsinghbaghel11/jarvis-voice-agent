@@ -62,18 +62,19 @@ class Settings:
     stt_model: str = field(default_factory=lambda: os.getenv("STT_MODEL", "base.en").strip())
     stt_language: str = field(default_factory=lambda: os.getenv("STT_LANGUAGE", "en").strip())
 
-    # Text-to-speech: "edge" (online neural voice, falls back to "sapi") or "sapi" (offline Windows)
-    tts_engine: str = field(default_factory=lambda: os.getenv("TTS_ENGINE", "edge").strip().lower())
+    # Text-to-speech: "sapi" (instant offline Windows voice) or "edge" (neural voice, slightly slower)
+    tts_engine: str = field(default_factory=lambda: os.getenv("TTS_ENGINE", "sapi").strip().lower())
     tts_voice: str = field(default_factory=lambda: os.getenv("TTS_VOICE", "en-US-AriaNeural").strip())
 
     # Audio capture / Voice Activity Detection
     audio_sample_rate: int = field(default_factory=lambda: _get_int("AUDIO_SAMPLE_RATE", 16000))
     vad_energy_threshold: float = field(default_factory=lambda: _get_float("VAD_ENERGY_THRESHOLD", 0.004))
-    silence_duration_sec: float = field(default_factory=lambda: _get_float("SILENCE_DURATION_SEC", 1.1))
+    silence_duration_sec: float = field(default_factory=lambda: _get_float("SILENCE_DURATION_SEC", 0.7))
     max_command_sec: float = field(default_factory=lambda: _get_float("MAX_COMMAND_SEC", 12.0))
-    max_wake_chunk_sec: float = field(default_factory=lambda: _get_float("MAX_WAKE_CHUNK_SEC", 6.0))
+    max_wake_chunk_sec: float = field(default_factory=lambda: _get_float("MAX_WAKE_CHUNK_SEC", 5.0))
 
     # Agent & safety settings
+    fast_path_enabled: bool = field(default_factory=lambda: _get_bool("FAST_PATH_ENABLED", True))
     confirm_risky_actions: bool = field(default_factory=lambda: _get_bool("CONFIRM_RISKY_ACTIONS", True))
     max_agent_steps: int = field(default_factory=lambda: _get_int("MAX_AGENT_STEPS", 15))
     screenshot_max_width: int = field(default_factory=lambda: _get_int("SCREENSHOT_MAX_WIDTH", 1280))

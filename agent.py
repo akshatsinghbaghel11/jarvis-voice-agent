@@ -6,6 +6,7 @@ from typing import Any, Callable, Optional
 from google import genai
 from google.genai import types
 
+import fast_path
 import tools
 from config import settings
 from safety import log_action
@@ -15,8 +16,8 @@ SYSTEM_INSTRUCTION = """You are Jarvis, a fast, helpful, voice-controlled Window
 Rules:
 1. You have full tools to operate the user's Windows PC: launch apps/URLs, control volume/media, read/write/search/manage files, run PowerShell commands, take screenshots, and control mouse/keyboard/windows.
 2. Prefer fast, direct tools (`open_app`, `open_url`, `run_powershell`, file tools, `set_volume`, `media_control`) BEFORE using GUI clicking/screenshots.
-3. For GUI tasks where no direct command exists, call `take_screenshot` first to inspect the screen, then click/type using coordinates matching that screenshot image (clicks are auto-scaled to the real display). Call `take_screenshot` again to verify important changes.
-4. Keep your FINAL spoken reply short, clear, and natural (1-3 concise sentences). Avoid markdown, bullet lists, or reading raw file paths/URLs aloud unless asked.
+3. For GUI tasks where no direct command exists, call `take_screenshot` first to inspect the screen, then pass coordinates normalized to 0..1000 for BOTH x (0=left, 1000=right) and y (0=top, 1000=bottom). Clicks are auto-scaled to the real display. Call `take_screenshot` again to verify important changes.
+4. Keep your FINAL spoken reply short, clear, and natural (1-2 concise sentences). Avoid markdown, bullet lists, or reading raw file paths/URLs aloud unless asked.
 5. Never claim you performed an action if the tool returned an error or was cancelled. Explain clearly what happened instead.
 6. The user has safety confirmation enabled for risky actions (deletions, system changes, software installs). If a tool reports `cancelled: true`, acknowledge and stop that action.
 """
@@ -165,11 +166,11 @@ TOOL_DECLARATIONS: list[types.FunctionDeclaration] = [
     ),
     types.FunctionDeclaration(
         name="mouse_click",
-        description="Click at (x, y) coordinates corresponding to the most recent screenshot.",
+        description="Click at normalized (x, y) coordinates from the latest screenshot (0..1000 for both x and y).",
         parameters=_schema_obj(
             {
-                "x": types.Schema(type=types.Type.INTEGER, description="X coordinate in screenshot space"),
-                "y": types.Schema(type=types.Type.INTEGER, description="Y coordinate in screenshot space"),
+                "x": types.Schema(type=types.Type.INTEGER, description="Normalized X coordinate (0=left, 1000=right)"),
+                "y": types.Schema(type=types.Type.INTEGER, description="Normalized Y coordinate (0=top, 1000=bottom)"),
                 "button": types.Schema(type=types.Type.STRING, description="'left', 'right', or 'middle'"),
                 "double": types.Schema(type=types.Type.BOOLEAN, description="True for double-click"),
             },
@@ -178,30 +179,30 @@ TOOL_DECLARATIONS: list[types.FunctionDeclaration] = [
     ),
     types.FunctionDeclaration(
         name="mouse_move",
-        description="Move mouse cursor to (x, y) coordinates from the latest screenshot.",
+        description="Move mouse cursor to normalized (x, y) coordinates (0..1000 for both x and y).",
         parameters=_schema_obj(
             {
-                "x": types.Schema(type=types.Type.INTEGER, description="X coordinate"),
-                "y": types.Schema(type=types.Type.INTEGER, description="Y coordinate"),
+                "x": types.Schema(type=types.Type.INTEGER, description="Normalized X (0..1000)"),
+                "y": types.Schema(type=types.Type.INTEGER, description="Normalized Y (0..1000)"),
             },
             ["x", "y"],
         ),
     ),
     types.FunctionDeclaration(
         name="mouse_scroll",
-        description="Scroll vertically (positive=up, negative=down). Optionally move to (x, y) first.",
+        description="Scroll vertically (positive=up, negative=down). Optionally move to normalized (x, y) first.",
         parameters=_schema_obj(
             {
                 "amount": types.Schema(type=types.Type.INTEGER, description="Scroll units (e.g. -500 down, 500 up)"),
-                "x": types.Schema(type=types.Type.INTEGER, description="Optional X coordinate"),
-                "y": types.Schema(type=types.Type.INTEGER, description="Optional Y coordinate"),
+                "x": types.Schema(type=types.Type.INTEGER, description="Optional normalized X (0..1000)"),
+                "y": types.Schema(type=types.Type.INTEGER, description="Optional normalized Y (0..1000)"),
             },
             ["amount"],
         ),
     ),
     types.FunctionDeclaration(
         name="mouse_drag",
-        description="Drag mouse from (x1, y1) to (x2, y2) in screenshot coordinates.",
+        description="Drag mouse from normalized (x1, y1) to (x2, y2) (0..1000).",
         parameters=_schema_obj(
             {
                 "x1": types.Schema(type=types.Type.INTEGER),
@@ -331,7 +332,7 @@ class ComputerAgent:
         """Clear conversation history."""
         self.history.clear()
 
-    def _trim_history(self, max_turns: int = 20) -> None:
+    def _trim_history(self, max_turns: int = 8) -> None:
         """Keep history compact on clean user-turn boundaries and drop old screenshot bytes."""
         if len(self.history) > max_turns:
             start_idx = len(self.history) - max_turns
@@ -363,8 +364,14 @@ class ComputerAgent:
             content.parts = new_parts
 
     def run(self, user_text: str, on_status: Optional[Callable[[str], None]] = None) -> str:
-        """Process one user command across up to MAX_AGENT_STEPS tool-calling turns."""
+        """Process one user command across fast-path local commands or up to MAX_AGENT_STEPS turns."""
         log_action("USER", user_text)
+        if settings.fast_path_enabled:
+            quick_reply = fast_path.try_fast_path(user_text, on_status=on_status)
+            if quick_reply is not None:
+                log_action("ASSISTANT", quick_reply)
+                return quick_reply
+
         self._trim_history()
         self.history.append(types.Content(role="user", parts=[types.Part.from_text(text=user_text)]))
 
@@ -449,9 +456,9 @@ class ComputerAgent:
             # Attach screenshots as a follow-up multimodal user part so the model can see the screen.
             if pending_images:
                 img_parts: list[types.Part] = []
-                for _, png_bytes in pending_images:
-                    img_parts.append(types.Part.from_text(text="Here is the requested screenshot:"))
-                    img_parts.append(types.Part.from_bytes(data=png_bytes, mime_type="image/png"))
+                for _, img_bytes in pending_images:
+                    img_parts.append(types.Part.from_text(text="Here is the requested screenshot (coordinates normalized 0..1000):"))
+                    img_parts.append(types.Part.from_bytes(data=img_bytes, mime_type="image/jpeg"))
                 self.history.append(types.Content(role="user", parts=img_parts))
 
         return "I reached the maximum number of steps for this command. Please check the screen and tell me how to continue."

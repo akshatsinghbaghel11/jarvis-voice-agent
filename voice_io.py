@@ -93,7 +93,9 @@ class VoiceIO:
                 audio_float32,
                 language=lang,
                 beam_size=1,
-                vad_filter=True,
+                best_of=1,
+                temperature=0.0,
+                vad_filter=False,
                 without_timestamps=True,
                 initial_prompt=initial_prompt,
             )
@@ -177,7 +179,7 @@ class VoiceIO:
         """
         audio = self.record_utterance(
             max_sec=settings.max_wake_chunk_sec,
-            silence_sec=0.85,
+            silence_sec=0.55,
             wait_for_speech_timeout=1.5,
             stop_event=stop_event,
             pause_event=pause_event,
@@ -313,7 +315,7 @@ class VoiceIO:
 
             if self._sapi_engine is None:
                 self._sapi_engine = pyttsx3.init()
-                self._sapi_engine.setProperty("rate", 185)
+                self._sapi_engine.setProperty("rate", 195)
             self._sapi_engine.say(text)
             self._sapi_engine.runAndWait()
         except Exception:

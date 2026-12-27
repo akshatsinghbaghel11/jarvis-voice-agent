@@ -73,15 +73,13 @@ def _screen_size() -> tuple[int, int]:
 
 
 def _map_coords(x: int, y: int) -> tuple[int, int]:
-    """Map coordinates from the most recent screenshot space to real screen pixels."""
-    if not _last_screenshot_meta:
-        return int(x), int(y)
-    img_w = _last_screenshot_meta["img_w"]
-    img_h = _last_screenshot_meta["img_h"]
-    orig_w = _last_screenshot_meta["orig_w"]
-    orig_h = _last_screenshot_meta["orig_h"]
-    sx = round(x * orig_w / img_w) if img_w else int(x)
-    sy = round(y * orig_h / img_h) if img_h else int(y)
+    """Map normalized 0..1000 coordinates (matching Gemini vision convention) to real screen pixels."""
+    orig_w = _last_screenshot_meta.get("orig_w")
+    orig_h = _last_screenshot_meta.get("orig_h")
+    if not orig_w or not orig_h:
+        orig_w, orig_h = _screen_size()
+    sx = round(max(0, min(1000, x)) * orig_w / 1000.0)
+    sy = round(max(0, min(1000, y)) * orig_h / 1000.0)
     sx = max(0, min(orig_w - 1, sx))
     sy = max(0, min(orig_h - 1, sy))
     return sx, sy
@@ -483,25 +481,25 @@ def take_screenshot() -> tuple[dict[str, Any], Optional[bytes]]:
             new_w, new_h = orig_w, orig_h
 
         buf = io.BytesIO()
-        img.save(buf, format="PNG", optimize=True)
-        png_bytes = buf.getvalue()
+        # JPEG encodes much faster and uploads ~4x smaller than PNG, keeping vision turns snappy.
+        img.save(buf, format="JPEG", quality=82)
+        img_bytes = buf.getvalue()
 
         _last_screenshot_meta.update(
             {"orig_w": orig_w, "orig_h": orig_h, "img_w": new_w, "img_h": new_h}
         )
-        log_action("take_screenshot", f"orig={orig_w}x{orig_h} sent={new_w}x{new_h}")
+        log_action("take_screenshot", f"orig={orig_w}x{orig_h} sent={new_w}x{new_h} bytes={len(img_bytes)}")
         meta = {
             "ok": True,
-            "screenshot_width": new_w,
-            "screenshot_height": new_h,
+            "coordinate_system": "normalized_0_to_1000",
             "screen_width": orig_w,
             "screen_height": orig_h,
             "note": (
-                f"Use coordinates within 0..{new_w - 1} (x) and 0..{new_h - 1} (y) "
-                "matching this screenshot image; clicks are auto-scaled to the real screen."
+                "Specify x and y normalized to 0..1000 (x: 0=left, 1000=right; "
+                "y: 0=top, 1000=bottom). Coordinates are auto-scaled to the real screen."
             ),
         }
-        return meta, png_bytes
+        return meta, img_bytes
     except Exception as e:
         return {"ok": False, "error": f"Screenshot failed: {e}"}, None
 
