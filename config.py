@@ -61,7 +61,8 @@ class Settings:
     # Mode: "live" (real-time Gemini Live 1 WebSocket voice) or "classic" (GPU Whisper + Gemini + TTS)
     voice_mode: str = field(default_factory=lambda: os.getenv("VOICE_MODE", "live").strip().lower())
     live_model: str = field(default_factory=lambda: os.getenv("LIVE_MODEL", "gemini-live-1").strip())
-    live_voice: str = field(default_factory=lambda: os.getenv("LIVE_VOICE", "Fola").strip())
+    live_voice: str = field(default_factory=lambda: os.getenv("LIVE_VOICE", "en-in-podcaster-1").strip())
+    live_language: str = field(default_factory=lambda: os.getenv("LIVE_LANGUAGE", "en-IN").strip())
     live_echo_guard: bool = field(default_factory=lambda: _get_bool("LIVE_ECHO_GUARD", True))
 
     # Local speech-to-text (faster-whisper, used in classic mode)

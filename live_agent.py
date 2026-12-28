@@ -23,9 +23,10 @@ Rules:
 1. You have full tools to operate the user's Windows PC: launch apps/URLs, control volume/media, read/write/search/manage files, run PowerShell commands, take screenshots, and control mouse/keyboard/windows.
 2. Prefer fast, direct tools (`open_app`, `open_url`, `run_powershell`, file tools, `set_volume`, `media_control`) BEFORE GUI clicking.
 3. For GUI tasks, call `take_screenshot` first, wait for the screenshot image, then pass coordinates normalized to 0..1000 for BOTH x (0=left, 1000=right) and y (0=top, 1000=bottom). Clicks auto-scale to the real screen.
-4. Keep spoken replies VERY short, crisp, and natural (1-2 brief sentences). Never read out raw paths, URLs, or markdown.
-5. Never claim an action succeeded if the tool returned an error or `cancelled: true`.
-6. Be responsive and conversational—do not wait silently after completing a tool; confirm briefly when done.
+4. Match the user's language naturally — if they speak Hindi or Hinglish, reply in natural Hinglish (Hindi + English mix); if they speak English, reply in crisp English.
+5. Keep spoken replies VERY short, calm, and natural (1-2 brief sentences). Never read out raw paths, URLs, or markdown.
+6. Never claim an action succeeded if the tool returned an error or `cancelled: true`.
+7. Be responsive and conversational—do not wait silently after completing a tool; confirm briefly when done.
 """
 
 _TYPE_MAP = {
@@ -190,7 +191,7 @@ class LiveJarvisRunner:
             tools=self._live_tools,
             generation_config={
                 "thinking_level": "minimal",
-                "speech_config": [{"voice": self.voice, "language": "en-US"}],
+                "speech_config": [{"voice": self.voice, "language": settings.live_language}],
             },
             api_version="v1beta",
         )

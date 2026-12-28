@@ -13,6 +13,7 @@ __pycache__/
 # Logs & runtime artifacts
 logs/
 *.log
+voice_samples/
 
 # OS / editor clutter
 .DS_Store
